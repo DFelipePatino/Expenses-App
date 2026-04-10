@@ -202,7 +202,7 @@ export default function AddTransactionScreen() {
             <Text style={styles.label}>{t('description')}</Text>
             <TextInput
               style={styles.input}
-              placeholder="..."
+              placeholder={t('optional')}
               placeholderTextColor="#64748B"
               value={description}
               onChangeText={setDescription}

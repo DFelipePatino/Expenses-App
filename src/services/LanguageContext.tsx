@@ -26,6 +26,7 @@ const dictionaries: Record<Language, Translations> = {
     category: 'Category',
     date: 'Date',
     description: 'Description',
+    optional: 'Optional',
     paidBy: 'Paid By',
     splitLogic: 'Split Logic',
     saveToSQLite: 'Save to SQLite',
@@ -110,12 +111,13 @@ const dictionaries: Record<Language, Translations> = {
     noLocalEntries: 'Sin movimientos. Añade uno Agregar.',
 
     // Form
-    newExpenseForm: 'Nuevo Formulario de Gasto',
+    newExpenseForm: 'Nuevo Movimiento',
     type: 'Tipo',
     amount: 'Monto',
     category: 'Categoría',
     date: 'Fecha',
     description: 'Descripción',
+    optional: 'Opcional',
     paidBy: 'Pagado Por',
     splitLogic: 'Quien Paga',
     saveToSQLite: 'Guardar en SQLite',

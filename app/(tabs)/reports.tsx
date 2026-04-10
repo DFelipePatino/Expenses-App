@@ -1,8 +1,9 @@
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Entry, Participant, getEntries, getParticipants, getPendingEntries, initDb } from '@/src/services/db';
 import { useLanguage } from '@/src/services/LanguageContext';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwVxe1kAV5LtmNjq5HITXevjxgmRkLHyjcsEi1hDfNdqxpHg6NbiFbY-taNgpjwl2d5AA/exec';
 
@@ -11,6 +12,9 @@ export default function SummaryScreen() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+  const [usernameInput, setUsernameInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
 
 
   const loadData = async () => {
@@ -58,9 +62,9 @@ export default function SummaryScreen() {
   const handleSync = () => {
     Alert.alert(t('areYouSure'), t('syncWarning'), [
       { text: t('cancel'), style: 'cancel' },
-      { 
-        text: t('syncToSheets'), 
-        style: 'default', 
+      {
+        text: t('syncToSheets'),
+        style: 'default',
         onPress: async () => {
           setIsSyncing(true);
           try {
@@ -146,6 +150,25 @@ export default function SummaryScreen() {
     ]);
   };
 
+  const handleAuthSubmit = () => {
+    const expectedUsername = process.env.EXPO_PUBLIC_SYNC_USERNAME;
+    const expectedPassword = process.env.EXPO_PUBLIC_SYNC_PASSWORD;
+
+    if (!expectedUsername || !expectedPassword) {
+      Alert.alert(t('error'), 'Environment credentials are not configured properly.');
+      return;
+    }
+
+    if (usernameInput === expectedUsername && passwordInput === expectedPassword) {
+      setAuthModalVisible(false);
+      setUsernameInput('');
+      setPasswordInput('');
+      handleSync();
+    } else {
+      Alert.alert(t('error'), 'Invalid username or password');
+    }
+  };
+
 
 
   return (
@@ -153,9 +176,6 @@ export default function SummaryScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={styles.pageTitle}>{t('summary')}</Text>
-          <TouchableOpacity style={styles.syncButton} onPress={handleSync} disabled={isSyncing}>
-            <Text style={styles.syncButtonText}>{isSyncing ? t('syncing') : t('syncToSheets')}</Text>
-          </TouchableOpacity>
         </View>
 
         <View style={styles.summaryCard}>
@@ -233,8 +253,69 @@ export default function SummaryScreen() {
               );
             })
           )}
+
         </View>
+
+
       </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <TouchableOpacity style={[styles.syncButton, { marginTop: 0, marginBottom: 0 }]} onPress={() => setAuthModalVisible(true)} disabled={isSyncing}>
+          <Text style={styles.syncButtonText}>{isSyncing ? t('syncing') : t('syncToSheets')}</Text>
+          <IconSymbol name="tablecells.fill" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+
+      <Modal
+        visible={authModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setAuthModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Authentication Required</Text>
+            <Text style={styles.modalSubtitle}>Please enter credentials to sync data</Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Username"
+              placeholderTextColor="#94A3B8"
+              value={usernameInput}
+              onChangeText={setUsernameInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <TextInput
+              style={styles.input}
+              placeholder="Password"
+              placeholderTextColor="#94A3B8"
+              value={passwordInput}
+              onChangeText={setPasswordInput}
+              secureTextEntry
+            />
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => {
+                  setAuthModalVisible(false);
+                  setUsernameInput('');
+                  setPasswordInput('');
+                }}
+              >
+                <Text style={styles.cancelButtonText}>{t('cancel')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.submitButton]}
+                onPress={handleAuthSubmit}
+              >
+                <Text style={styles.submitButtonText}>Submit</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -260,8 +341,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#F8FAFC',
   },
-  syncButton: { backgroundColor: '#10B981', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, marginTop: 4 },
-  syncButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  syncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#10B981', padding: 16, borderRadius: 12, marginTop: 16, marginBottom: 24, gap: 8 },
+  syncButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
   summaryCard: {
     backgroundColor: '#1E293B',
     borderRadius: 24,
@@ -375,5 +456,77 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 16,
     fontSize: 14,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalContent: {
+    backgroundColor: '#1E293B',
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    maxWidth: 400,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#F8FAFC',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: '#94A3B8',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  input: {
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    padding: 12,
+    color: '#F8FAFC',
+    fontSize: 16,
+    marginBottom: 16,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 8,
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  cancelButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  submitButton: {
+    backgroundColor: '#10B981',
+  },
+  cancelButtonText: {
+    color: '#94A3B8',
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  submitButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 16,
   }
 });

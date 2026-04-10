@@ -182,8 +182,8 @@ export default function DashboardScreen() {
 
       <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
         <TouchableOpacity style={[styles.resetButton, { marginTop: 0, marginBottom: 0 }]} onPress={handleReset}>
-          <IconSymbol name="trash.fill" size={20} color="#FFFFFF" />
           <Text style={styles.resetButtonText}>{t('resetData')}</Text>
+          <IconSymbol name="trash.fill" size={20} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     </SafeAreaView>
