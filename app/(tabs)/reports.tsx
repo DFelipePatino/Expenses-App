@@ -1,24 +1,28 @@
-import { StyleSheet, View, Text, SafeAreaView, ScrollView, TouchableOpacity, Share } from 'react-native';
-import { getEntries, getParticipants, Entry, Participant, initDb } from '@/src/services/db';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { useState, useCallback, useMemo } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { Entry, Participant, getEntries, getParticipants, getPendingEntries, initDb } from '@/src/services/db';
 import { useLanguage } from '@/src/services/LanguageContext';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwVxe1kAV5LtmNjq5HITXevjxgmRkLHyjcsEi1hDfNdqxpHg6NbiFbY-taNgpjwl2d5AA/exec';
 
 export default function SummaryScreen() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+
+  const loadData = async () => {
+    await initDb();
+    const data = await getEntries();
+    const parts = await getParticipants();
+    setEntries(data);
+    setParticipants(parts);
+  };
 
   useFocusEffect(
     useCallback(() => {
-      const loadData = async () => {
-        await initDb();
-        const data = await getEntries();
-        const parts = await getParticipants();
-        setEntries(data);
-        setParticipants(parts);
-      };
       loadData();
     }, [])
   );
@@ -51,46 +55,106 @@ export default function SummaryScreen() {
 
   const netBalance = totalRent - totalShared;
 
-  const handleExport = async () => {
-    let reportTxt = `--- ${t('monthlySummary')} ---\n`;
-    reportTxt += `${t('totalRent')}: $${totalRent.toFixed(2)}\n`;
-    reportTxt += `${t('totalShared')}: $${totalShared.toFixed(2)}\n`;
-    reportTxt += `${t('netBalance')}: $${netBalance.toFixed(2)}\n\n`;
-    
-    reportTxt += `--- ${t('distribution')} ---\n`;
-    
-    participants.forEach(p => {
-       const baseShare = netBalance * (p.share / 100);
-       const indiv = individualDeductions[p.name] || 0;
-       const intAdj = internalTransfers[p.name] || 0;
-       const finalCut = baseShare - indiv - intAdj;
-       
-       let mathStr = `${t('finalPayment')} ${p.name.toUpperCase()}: $${baseShare.toFixed(2)} (Base)`;
-       if (indiv > 0) mathStr += ` - $${indiv.toFixed(2)} (${t('indiv')})`;
-       if (intAdj !== 0) mathStr += ` ${intAdj > 0 ? '-' : '+'} $${Math.abs(intAdj).toFixed(2)} (${t('internalAdj')})`;
-       mathStr += ` = $${finalCut.toFixed(2)}`;
+  const handleSync = () => {
+    Alert.alert(t('areYouSure'), t('syncWarning'), [
+      { text: t('cancel'), style: 'cancel' },
+      { 
+        text: t('syncToSheets'), 
+        style: 'default', 
+        onPress: async () => {
+          setIsSyncing(true);
+          try {
+            const pending = await getPendingEntries();
+            if (pending.length === 0) {
+              Alert.alert(t('syncToSheets'), t('noDataYet'));
+              setIsSyncing(false);
+              return;
+            }
 
-       reportTxt += `${mathStr}\n`;
-    });
+            if (!GAS_URL) {
+              Alert.alert(t('error'), "Please configure a valid Google Apps Script Web App URL.");
+              setIsSyncing(false);
+              return;
+            }
 
-    try {
-      await Share.share({
-        message: reportTxt,
-        title: t('summary')
-      });
-    } catch (error) {
-      console.error(error);
-    }
+            // Backend URL configured.
+            const activeStakeholders = participants.filter(p => p.isStakeholder === 1);
+
+            const dashboardMetrics = {
+              totalIncome: totalRent,
+              totalSharedOutcome: totalShared,
+              totalIndividualOutcome: totalIndividual,
+              netBalance: netBalance,
+              breakdown: activeStakeholders.map(p => {
+                const baseShare = netBalance * (p.share / 100);
+                const indiv = individualDeductions[p.name] || 0;
+                const intAdj = internalTransfers[p.name] || 0;
+                const finalCut = baseShare - indiv - intAdj;
+
+                return {
+                  name: p.name,
+                  sharePercentage: p.share,
+                  baseShare: baseShare,
+                  individualDeductions: indiv,
+                  internalAdjustments: intAdj,
+                  finalCut: finalCut
+                };
+              })
+            };
+
+            const response = await fetch(GAS_URL, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'text/plain', // GAS handles text/plain better without preflight CORS issues
+              },
+              body: JSON.stringify({
+                language: language,
+                entries: pending,
+                participants: activeStakeholders,
+                metrics: dashboardMetrics
+              })
+            });
+
+            const rawText = await response.text();
+
+            let result;
+            try {
+              result = JSON.parse(rawText);
+            } catch (jsonError) {
+              console.error("Raw HTML Response from Google:", rawText);
+              Alert.alert(t('error'), "Google returned an HTML page instead of data. Did you set 'Who has access: Anyone' on Apps Script?");
+              setIsSyncing(false);
+              return;
+            }
+
+            if (result.success) {
+              const ids = pending.map(p => p.id);
+              // await markAsSynced(ids);
+              await loadData();
+              Alert.alert(t('success'), `${pending.length} entries synced!`);
+            } else {
+              Alert.alert(t('error'), result.error || "Unknown error");
+            }
+          } catch (error) {
+            console.error(error);
+            Alert.alert(t('error'), "Network or server error.");
+          } finally {
+            setIsSyncing(false);
+          }
+        }
+      }
+    ]);
   };
+
+
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={styles.pageTitle}>{t('summary')}</Text>
-          <TouchableOpacity style={styles.exportButton} onPress={handleExport}>
-            <IconSymbol name="square.and.arrow.up.fill" size={16} color="#FFFFFF" />
-            <Text style={styles.exportButtonText}>{t('generateReport')}</Text>
+          <TouchableOpacity style={styles.syncButton} onPress={handleSync} disabled={isSyncing}>
+            <Text style={styles.syncButtonText}>{isSyncing ? t('syncing') : t('syncToSheets')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -98,23 +162,23 @@ export default function SummaryScreen() {
           <View style={styles.summaryHeader}>
             <Text style={styles.summaryTitle}>{t('monthlySummary')}</Text>
           </View>
-          
+
           <View style={styles.row}>
             <Text style={styles.label}>{t('totalRent')}</Text>
-            <Text style={styles.valIncome}>+${totalRent.toFixed(2)}</Text>
+            <Text style={styles.valIncome}>+${totalRent}</Text>
           </View>
-          
+
           <View style={styles.row}>
             <Text style={styles.label}>{t('totalShared')}</Text>
-            <Text style={styles.valOutcome}>-${totalShared.toFixed(2)}</Text>
+            <Text style={styles.valOutcome}>-${totalShared}</Text>
           </View>
-          
+
           <View style={styles.divider} />
-          
+
           <View style={styles.row}>
             <Text style={styles.labelNet}>{t('netBalance')}</Text>
             <Text style={[styles.valNet, { color: netBalance >= 0 ? '#10B981' : '#EF4444' }]}>
-              ${netBalance.toFixed(2)}
+              ${netBalance}
             </Text>
           </View>
         </View>
@@ -124,7 +188,7 @@ export default function SummaryScreen() {
           {participants.length === 0 ? (
             <Text style={styles.emptyText}>{t('noDataYet')}</Text>
           ) : (
-            participants.map(p => {
+            participants.filter(p => p.isStakeholder === 1).map(p => {
               const baseShare = netBalance * (p.share / 100);
               const indiv = individualDeductions[p.name] || 0;
               const intAdj = internalTransfers[p.name] || 0;
@@ -134,28 +198,35 @@ export default function SummaryScreen() {
                 <View key={p.id} style={styles.personBlock}>
                   <View style={styles.personHeader}>
                     <Text style={styles.personName}>{p.name} ({p.share}%)</Text>
-                    <Text style={styles.personBase}>${baseShare.toFixed(2)}</Text>
+                    <Text style={styles.personBase}>${baseShare}</Text>
                   </View>
                   {indiv > 0 && (
                     <View style={styles.personSubRow}>
                       <Text style={styles.personSubLabel}>- {t('indiv')}:</Text>
-                      <Text style={styles.personSubVal}>${indiv.toFixed(2)}</Text>
+                      <Text style={styles.personSubVal}>${indiv}</Text>
                     </View>
                   )}
                   {intAdj !== 0 && (
-                    <View style={styles.personSubRow}>
-                       <Text style={[styles.personSubLabel, { color: intAdj > 0 ? '#EF4444' : '#10B981' }]}>
-                         {intAdj > 0 ? '-' : '+'} {t('internalAdj')}:
-                       </Text>
-                       <Text style={[styles.personSubVal, { color: intAdj > 0 ? '#EF4444' : '#10B981' }]}>
-                         ${Math.abs(intAdj).toFixed(2)}
-                       </Text>
-                    </View>
+                    entries
+                      .filter(e => e.type === 'Transferencia' && (e.paidBy === p.name || e.split === p.name))
+                      .map(item => {
+                        const amountForPerson = item.paidBy === p.name ? item.amount : -item.amount;
+                        return (
+                          <View key={item.id} style={styles.personSubRow}>
+                            <Text style={[styles.personSubLabel, { color: amountForPerson > 0 ? '#EF4444' : '#10B981' }]}>
+                              {amountForPerson > 0 ? '-' : '+'} {item.description}:
+                            </Text>
+                            <Text style={[styles.personSubVal, { color: amountForPerson > 0 ? '#EF4444' : '#10B981' }]}>
+                              ${Math.abs(amountForPerson)}
+                            </Text>
+                          </View>
+                        );
+                      })
                   )}
                   <View style={styles.personSubRow}>
                     <Text style={styles.personFinalLabel}>{t('finalPayment')}:</Text>
                     <Text style={[styles.personFinalVal, { color: finalCut >= 0 ? '#10B981' : '#EF4444' }]}>
-                      ${finalCut.toFixed(2)}
+                      ${finalCut}
                     </Text>
                   </View>
                 </View>
@@ -189,20 +260,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#F8FAFC',
   },
-  exportButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#3B82F6',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 8,
-  },
-  exportButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-  },
+  syncButton: { backgroundColor: '#10B981', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, marginTop: 4 },
+  syncButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   summaryCard: {
     backgroundColor: '#1E293B',
     borderRadius: 24,

@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, FlatList, SafeAreaView, Alert, KeyboardAvoidingView, Platform, Switch } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { initDb, getParticipants, addParticipant, removeParticipant, updateParticipantShare, Participant } from '@/src/services/db';
+import { addParticipant, getParticipants, initDb, Participant, removeParticipant } from '@/src/services/db';
 import { useLanguage } from '@/src/services/LanguageContext';
-import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, SafeAreaView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function ParticipantsScreen() {
   const { t } = useLanguage();
@@ -37,7 +36,7 @@ export default function ParticipantsScreen() {
         return;
       }
     }
-    
+
     try {
       await addParticipant(name.trim(), numericShare, isStakeholder ? 1 : 0);
       setName('');
@@ -51,18 +50,31 @@ export default function ParticipantsScreen() {
   };
 
   const handleRemove = async (id: number) => {
-    try {
-      await removeParticipant(id);
-      loadData();
-    } catch (e) {
-      console.error(e);
-      Alert.alert(t('error'), 'Failed to remove participant');
-    }
+    Alert.alert(
+      t('areYouSure'),
+      t('resetWarning'),
+      [
+        { text: t('cancel'), style: 'cancel' },
+        {
+          text: t('deleteAll'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeParticipant(id);
+              loadData();
+            } catch (e) {
+              console.error(e);
+              Alert.alert(t('error'), 'Failed to remove participant');
+            }
+          }
+        }
+      ]
+    );
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex: 1}}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={styles.header}>
           <Text style={styles.pageTitle}>{t('participantManagement')}</Text>
         </View>
@@ -119,7 +131,7 @@ export default function ParticipantsScreen() {
                   )}
                 </View>
                 <TouchableOpacity onPress={() => handleRemove(item.id)} style={styles.removeButton}>
-                  <IconSymbol name="trash.fill" size={20} color="#EF4444" />
+                  <Text style={styles.removeButtonText}>{t('remove')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -169,7 +181,19 @@ const styles = StyleSheet.create({
   },
   participantInfo: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   participantName: { fontSize: 18, fontWeight: '700', color: '#F8FAFC' },
-  participantShare: { fontSize: 16, fontWeight: '600', color: '#10B981' },
-  removeButton: { padding: 8 },
+  participantShare: { fontSize: 16, fontWeight: '600', color: '#10B981', marginTop: 4 },
+  removeButton: {
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+  },
+  removeButtonText: {
+    color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   emptyText: { textAlign: 'center', color: '#94A3B8', marginTop: 24, fontSize: 16 }
 });

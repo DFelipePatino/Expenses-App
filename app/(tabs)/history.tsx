@@ -1,9 +1,9 @@
-import React, { useCallback, useState } from 'react';
-import { StyleSheet, View, Text, FlatList, SafeAreaView, Alert, TouchableOpacity } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { Entry, getEntries, initDb, deleteEntry, resetDatabase } from '@/src/services/db';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { deleteEntry, Entry, getEntries, initDb } from '@/src/services/db';
 import { useLanguage } from '@/src/services/LanguageContext';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { Alert, FlatList, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 export default function HistoryScreen() {
   const { t } = useLanguage();
@@ -22,29 +22,18 @@ export default function HistoryScreen() {
   );
 
   const handleDelete = async (id: number) => {
-    try {
-      await deleteEntry(id);
-      loadData();
-    } catch (e) {
-      console.error(e);
-      Alert.alert(t('error'));
-    }
-  };
-
-  const handleReset = () => {
     Alert.alert(
       t('areYouSure'),
       t('resetWarning'),
       [
         { text: t('cancel'), style: 'cancel' },
-        { 
-          text: t('deleteAll'), 
+        {
+          text: t('deleteAll'),
           style: 'destructive',
           onPress: async () => {
             try {
-              await resetDatabase();
-              setEntries([]);
-              Alert.alert(t('success'), t('dataErased'));
+              await deleteEntry(id);
+              loadData();
             } catch (e) {
               console.error(e);
               Alert.alert(t('error'));
@@ -55,12 +44,14 @@ export default function HistoryScreen() {
     );
   };
 
+
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{t('recentEntries')}</Text>
       </View>
-      
+
       <View style={styles.listContainer}>
         <FlatList
           data={entries}
@@ -72,13 +63,16 @@ export default function HistoryScreen() {
                   <IconSymbol name={item.type === 'Ingresos' ? 'house.fill' : 'paperplane.fill'} size={20} color={item.type === 'Ingresos' ? '#10B981' : '#EF4444'} />
                 </View>
                 <View>
-                  <Text style={styles.txDesc}>{t(item.category.toLowerCase()) || item.category} - {item.description}</Text>
+                  <Text style={styles.txDesc}>
+                    {item.description == "Transferencia" ? t(item.category.toLowerCase()) || item.category : item.description}
+                    { }
+                  </Text>
                   <Text style={styles.txDate}>{item.date} • {item.split}</Text>
                 </View>
               </View>
               <View style={styles.txRight}>
                 <Text style={[styles.txAmount, { color: item.type === 'Ingresos' ? '#10B981' : item.type === 'Transferencia' ? '#3B82F6' : '#EF4444' }]}>
-                  {item.type === 'Ingresos' ? '+' : item.type === 'Transferencia' ? '±' : '-'}${item.amount.toFixed(2)}
+                  {item.type === 'Ingresos' ? '+' : item.type === 'Transferencia' ? '±' : '-'}${item.amount}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
                   <Text style={[styles.statusTag, { color: item.status === 'synced' ? '#10B981' : '#F59E0B', marginTop: 0 }]}>
@@ -94,11 +88,7 @@ export default function HistoryScreen() {
           ListEmptyComponent={<Text style={styles.emptyText}>{t('noLocalEntries')}</Text>}
           showsVerticalScrollIndicator={false}
         />
-        
-        <TouchableOpacity style={styles.resetButton} onPress={handleReset}>
-          <IconSymbol name="trash.fill" size={20} color="#FFFFFF" />
-          <Text style={styles.resetButtonText}>{t('resetData')}</Text>
-        </TouchableOpacity>
+
       </View>
     </SafeAreaView>
   );
@@ -118,6 +108,5 @@ const styles = StyleSheet.create({
   txAmount: { fontSize: 18, fontWeight: '800' },
   statusTag: { fontSize: 12, fontWeight: '700' },
   emptyText: { textAlign: 'center', color: '#94A3B8', marginTop: 24, fontSize: 16 },
-  resetButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#EF4444', padding: 16, borderRadius: 12, marginTop: 16, marginBottom: 24, gap: 8 },
-  resetButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 }
+
 });

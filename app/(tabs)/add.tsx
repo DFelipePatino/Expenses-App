@@ -53,18 +53,18 @@ export default function AddTransactionScreen() {
 
   const handleSave = async () => {
     if (!amount || !paidBy || !category) {
-      Alert.alert(t('error'), 'Please fill all required fields.');
+      Alert.alert(t('error'), t('fillRequiredFields'));
       return;
     }
 
     const numericAmount = parseFloat(amount.replace(',', '.'));
     if (isNaN(numericAmount)) {
-      Alert.alert(t('error'), 'Amount must be a valid number.');
+      Alert.alert(t('error'), t('amountInvalid'));
       return;
     }
 
     if (assignmentType === 'Individual' && !selectedIndividual) {
-      Alert.alert(t('error'), 'Please select an individual to assign this expense.');
+      Alert.alert(t('error'), t('selectIndividualInfo'));
       return;
     }
 
@@ -77,11 +77,11 @@ export default function AddTransactionScreen() {
       finalSplit = selectedIndividual;
       finalCategory = 'Transferencia_Interna';
       if (!selectedIndividual || !paidBy) {
-        Alert.alert(t('error'), 'Please select both Payer and Receiver.');
+        Alert.alert(t('error'), t('selectPayerReceiver'));
         return;
       }
       if (selectedIndividual === paidBy) {
-        Alert.alert(t('error'), 'Payer and Receiver cannot be the same person.');
+        Alert.alert(t('error'), t('payerReceiverSame'));
         return;
       }
     }
@@ -103,7 +103,7 @@ export default function AddTransactionScreen() {
       setAssignmentType('Compartido');
       router.replace('/');
     } catch (e) {
-      Alert.alert(t('error'), 'Failed to save transaction locally');
+      Alert.alert(t('error'), t('failedSaveLocal'));
       console.error(e);
     }
   };
@@ -189,7 +189,7 @@ export default function AddTransactionScreen() {
               <Text style={styles.currencySymbol}>$</Text>
               <TextInput
                 style={styles.inputLarge}
-                placeholder="0.00"
+                placeholder="0"
                 placeholderTextColor="#64748B"
                 keyboardType="decimal-pad"
                 value={amount}
@@ -306,7 +306,7 @@ export default function AddTransactionScreen() {
               {assignmentType === 'Individual' && (
                 <View style={{ marginTop: 12 }}>
                   {participants.length === 0 ? (
-                    <Text style={{ color: '#EF4444', fontSize: 13 }}>No participants available. Add them in People tab.</Text>
+                    <Text style={{ color: '#EF4444', fontSize: 13 }}>{t('noParticipants')}</Text>
                   ) : (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagsContainer}>
                       {participants.map(p => (
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   typeButtonActiveOutcome: { backgroundColor: '#EF4444' },
   typeButtonActiveIncome: { backgroundColor: '#10B981' },
   typeButtonActiveTransfer: { backgroundColor: '#3B82F6' },
-  typeButtonActiveNeutral: { backgroundColor: '#334155' },
+  typeButtonActiveNeutral: { backgroundColor: '#6366F1' },
   typeButtonText: { fontSize: 16, fontWeight: '600', color: '#94A3B8' },
   typeButtonTextActive: { color: '#F8FAFC', fontWeight: '800' },
   saveButton: {
